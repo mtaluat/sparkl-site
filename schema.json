@@ -1,0 +1,430 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sparkl Tracking \u2013 data schema",
+  "description": "Google Sheet 'Sparkl Tracking' (database), AppSheet app 'Sparkl Ops' (staff app) and the Worker API used by sparkllogistics.in. Row 1 of every tab holds the column names exactly as written below.",
+  "version": "1.0",
+  "enums": {
+    "status": [
+      "Picked up",
+      "At hub",
+      "In transit",
+      "Out for delivery",
+      "Delivered"
+    ],
+    "active": [
+      "yes",
+      "no"
+    ],
+    "status_aliases_accepted_by_worker": {
+      "Out of delivery": "Out for delivery"
+    }
+  },
+  "tables": {
+    "Shipments": {
+      "tab": "Shipments",
+      "purpose": "One row per parcel. Staff create rows in AppSheet; status/location/updated_at are kept in sync with the latest Event by the AppSheet bot.",
+      "published_as_csv": true,
+      "secret_name": "SHIPMENTS_CSV",
+      "key": "tracking_id",
+      "columns": {
+        "tracking_id": {
+          "type": "text",
+          "required": true,
+          "unique": true,
+          "pattern": "^SPK[0-9]{4}[0-9]{6}$",
+          "example": "SPK2026000001",
+          "appsheet": "Key, Label, not editable. Initial value: CONCATENATE(\"SPK\",YEAR(TODAY()),RIGHT(CONCATENATE(\"000000\",COUNT(Shipments[tracking_id])+1),6))"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "status",
+          "required": true,
+          "default": "Picked up"
+        },
+        "origin": {
+          "type": "text",
+          "required": true,
+          "example": "Shopian"
+        },
+        "destination": {
+          "type": "text",
+          "required": true,
+          "example": "Srinagar"
+        },
+        "consignee": {
+          "type": "text",
+          "required": true,
+          "note": "Name only. No phone numbers or addresses (the tab is published)."
+        },
+        "eta": {
+          "type": "text",
+          "required": false,
+          "example": "25/11/2026"
+        },
+        "current_location": {
+          "type": "text",
+          "required": false
+        },
+        "updated_at": {
+          "type": "datetime",
+          "required": false,
+          "appsheet": "Initial value NOW(), not editable",
+          "example": "25/11/2026 09:17:10"
+        }
+      }
+    },
+    "Events": {
+      "tab": "Events",
+      "purpose": "Append-only history. One row per scan or status change. Adding a row triggers the sync bot and the alert email bot.",
+      "published_as_csv": true,
+      "secret_name": "EVENTS_CSV",
+      "key": "event_id",
+      "columns": {
+        "event_id": {
+          "type": "text",
+          "required": true,
+          "unique": true,
+          "appsheet": "Key, Initial value UNIQUEID(), hidden",
+          "example": "5bc886e1"
+        },
+        "tracking_id": {
+          "type": "ref",
+          "references": "Shipments.tracking_id",
+          "required": true,
+          "appsheet": "Type Ref, Is a part of = ON"
+        },
+        "time": {
+          "type": "datetime",
+          "required": true,
+          "appsheet": "Initial value NOW(), not editable"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "status",
+          "required": true
+        },
+        "location": {
+          "type": "text",
+          "required": false
+        },
+        "note": {
+          "type": "text",
+          "required": false
+        }
+      }
+    },
+    "Coverage": {
+      "tab": "Coverage",
+      "purpose": "Pincodes where last-mile delivery is active. Read by the website's Serviceability checker.",
+      "published_as_csv": true,
+      "secret_name": "COVERAGE_CSV",
+      "key": "pincode",
+      "columns": {
+        "pincode": {
+          "type": "text",
+          "required": true,
+          "unique": true,
+          "pattern": "^[0-9]{6}$",
+          "note": "Format the column as Plain text.",
+          "example": "192304"
+        },
+        "area": {
+          "type": "text",
+          "required": false,
+          "example": "Shopian"
+        },
+        "service": {
+          "type": "text",
+          "required": false,
+          "default": "Standard & Express",
+          "example": "B2B only"
+        },
+        "active": {
+          "type": "enum",
+          "enum": "active",
+          "required": false,
+          "default": "yes",
+          "note": "'no' pauses a pincode. Blank counts as yes."
+        }
+      }
+    },
+    "Notify": {
+      "tab": "Notify",
+      "purpose": "Customer emails for status alerts. Used only by AppSheet. Never publish this tab.",
+      "published_as_csv": false,
+      "contains_personal_data": true,
+      "key": "notify_id",
+      "columns": {
+        "notify_id": {
+          "type": "text",
+          "required": true,
+          "unique": true,
+          "appsheet": "Key, Initial value UNIQUEID(), hidden"
+        },
+        "tracking_id": {
+          "type": "ref",
+          "references": "Shipments.tracking_id",
+          "required": true
+        },
+        "email": {
+          "type": "email",
+          "required": true,
+          "note": "Only for customers who agreed to receive updates."
+        }
+      }
+    },
+    "Leads": {
+      "spreadsheet": "Sparkl Leads (private)  (a separate Google Sheet created by apps-script/Code.gs setup())",
+      "tab": "Leads",
+      "purpose": "Help and Become-a-Partner submissions from the website forms. Private: never publish.",
+      "published_as_csv": false,
+      "contains_personal_data": true,
+      "columns": {
+        "received_at": {
+          "type": "text",
+          "example": "28/11/2026 10:00:00"
+        },
+        "type": {
+          "type": "enum",
+          "enum": [
+            "help",
+            "partner"
+          ]
+        },
+        "name": {
+          "type": "text"
+        },
+        "company": {
+          "type": "text"
+        },
+        "email": {
+          "type": "email"
+        },
+        "phone": {
+          "type": "text"
+        },
+        "topic_or_partner_type": {
+          "type": "text",
+          "note": "Help topic, or partnership type"
+        },
+        "tracking_id": {
+          "type": "text"
+        },
+        "city": {
+          "type": "text"
+        },
+        "message": {
+          "type": "text"
+        },
+        "status": {
+          "type": "text",
+          "default": "new",
+          "note": "Free to edit by staff, e.g. new / contacted / closed"
+        }
+      }
+    }
+  },
+  "relationships": [
+    {
+      "from": "Events.tracking_id",
+      "to": "Shipments.tracking_id",
+      "cardinality": "many-to-one"
+    },
+    {
+      "from": "Notify.tracking_id",
+      "to": "Shipments.tracking_id",
+      "cardinality": "many-to-one"
+    }
+  ],
+  "automations": [
+    {
+      "name": "Sync / Push to shipment",
+      "trigger": "Events row added",
+      "effect": "Copies the latest Event status and location to the matching Shipments row and sets updated_at = NOW()"
+    },
+    {
+      "name": "Status alert",
+      "trigger": "Events row added",
+      "condition": "A Notify row exists for the tracking_id",
+      "effect": "Emails the customer the new status and https://sparkllogistics.in/#<tracking_id>"
+    },
+    {
+      "name": "Delivered alert (optional)",
+      "trigger": "Events row added",
+      "condition": "status = Delivered",
+      "effect": "Emails the Sparkl team"
+    }
+  ],
+  "api": {
+    "base": "https://sparkllogistics.in",
+    "endpoints": {
+      "GET /api/track?id={tracking_id}": {
+        "note": "Dashes, spaces and lower case are ignored. Errors: 400 invalid, 404 not found, 502 sheet unavailable.",
+        "response_200": {
+          "type": "object",
+          "required": [
+            "id",
+            "status",
+            "events"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "origin": {
+              "type": "string"
+            },
+            "destination": {
+              "type": "string"
+            },
+            "consignee": {
+              "type": "string"
+            },
+            "eta": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "updated": {
+              "type": "string"
+            },
+            "events": {
+              "type": "array",
+              "description": "Newest first",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "time": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "GET /api/coverage?pin={6 digits}": {
+        "response_200": {
+          "type": "object",
+          "required": [
+            "pin",
+            "covered"
+          ],
+          "properties": {
+            "pin": {
+              "type": "string"
+            },
+            "covered": {
+              "type": "boolean"
+            },
+            "area": {
+              "type": "string"
+            },
+            "service": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GET /api/health[?deep=1]": {
+        "note": "Shows which secrets are set. With deep=1 also shows row counts and column names per sheet, never the data.",
+        "response_200": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "shipments_csv": {
+              "type": "boolean"
+            },
+            "events_csv": {
+              "type": "boolean"
+            },
+            "coverage_csv": {
+              "type": "boolean"
+            },
+            "legacy": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "POST /api/contact": {
+        "note": "Used by the Help and Become-a-Partner forms. 200 {ok:true}; 400 invalid field; 429 slow down; 503 not configured; 502 upstream.",
+        "request_body": {
+          "type": "object",
+          "required": [
+            "type",
+            "name"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "help",
+                "partner"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string",
+              "description": "Required for help"
+            },
+            "company": {
+              "type": "string",
+              "description": "Required for partner"
+            },
+            "city": {
+              "type": "string"
+            },
+            "topic": {
+              "type": "string"
+            },
+            "tracking": {
+              "type": "string"
+            },
+            "ptype": {
+              "type": "string"
+            },
+            "website": {
+              "type": "string",
+              "description": "Honeypot, must be empty"
+            },
+            "el": {
+              "type": "number",
+              "description": "Milliseconds the form was open"
+            }
+          }
+        }
+      }
+    }
+  },
+  "worker_secrets": {
+    "SHIPMENTS_CSV": "Published CSV link of the Shipments tab (ends output=csv)",
+    "EVENTS_CSV": "Published CSV link of the Events tab",
+    "COVERAGE_CSV": "Published CSV link of the Coverage tab",
+    "LEGACY_TRACK_URL": "Optional: older AWB lookup API (not required)",
+    "LEADS_URL": "Apps Script web app URL (ends /exec) for the contact forms",
+    "LEADS_TOKEN": "Secret token created by Apps Script setup()"
+  }
+}
