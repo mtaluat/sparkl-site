@@ -79,11 +79,13 @@ async function contact(request, env) {
   if (!b || typeof b !== 'object') return post({ error: 'bad_request' }, 400);
   if (b.website) return post({ ok: true });            // honeypot: bots fill this hidden field
   if (Number(b.el) < 2000) return post({ ok: true });  // submitted faster than a human can type
-  const type = b.type === 'partner' ? 'partner' : 'help';
-  const d = { type, name: clip(b.name, 80), phone: clip(b.phone, 20), email: clip(b.email, 120), message: clip(b.message, 1000), company: clip(b.company, 100), city: clip(b.city, 80), topic: clip(b.topic, 60), tracking: clip(b.tracking, 40), ptype: clip(b.ptype, 60) };
+  const type = b.type === 'partner' ? 'partner' : b.type === 'executive' ? 'executive' : 'help';
+  const d = { type, name: clip(b.name, 80), phone: clip(b.phone, 20), email: clip(b.email, 120), message: clip(b.message, 1000), company: clip(b.company, 100), city: clip(b.city, 80), topic: clip(b.topic, 60), tracking: clip(b.tracking, 40), ptype: clip(b.ptype, 60), vehicle: clip(b.vehicle, 40), licence: clip(b.licence, 40), experience: clip(b.experience, 40) };
   if (d.name.length < 2) return post({ error: 'name' }, 400);
   if (d.email && !MAILRE.test(d.email)) return post({ error: 'email' }, 400);
   if (!d.email && d.phone.replace(/\D/g, '').length < 8) return post({ error: 'contact' }, 400);
+  if (type === 'executive' && d.phone.replace(/\D/g, '').length < 8) return post({ error: 'phone' }, 400);
+  if (type === 'executive' && d.city.length < 2) return post({ error: 'city' }, 400);
   if (type === 'help' && d.message.length < 5) return post({ error: 'message' }, 400);
   if (type === 'partner' && d.company.length < 2) return post({ error: 'company' }, 400);
   const key = new Request('https://rl.invalid/' + encodeURIComponent(request.headers.get('CF-Connecting-IP') || 'x'));
