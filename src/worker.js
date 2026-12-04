@@ -68,6 +68,34 @@ async function coverage(request, env) {
   } catch (e) { return json({ error: 'Coverage unavailable' }, 502); }
 }
 
+// ---- Contact forms (Help / Become a Partner) -> Apps Script -> private Leads sheet + email ----
+const MAILRE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001F\u007F]+/g, ' ').trim().slice(0, n);
+const post = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
+async function contact(request, env) {
+  if (!env.LEADS_URL || !env.LEADS_TOKEN) return post({ error: 'not_configured' }, 503);
+  if (Number(request.headers.get('content-length') || 0) > 8000) return post({ error: 'too_large' }, 413);
+  let b; try { b = await request.json(); } catch (e) { return post({ error: 'bad_request' }, 400); }
+  if (!b || typeof b !== 'object') return post({ error: 'bad_request' }, 400);
+  if (b.website) return post({ ok: true });            // honeypot: bots fill this hidden field
+  if (Number(b.el) < 2000) return post({ ok: true });  // submitted faster than a human can type
+  const type = b.type === 'partner' ? 'partner' : 'help';
+  const d = { type, name: clip(b.name, 80), phone: clip(b.phone, 20), email: clip(b.email, 120), message: clip(b.message, 1000), company: clip(b.company, 100), city: clip(b.city, 80), topic: clip(b.topic, 60), tracking: clip(b.tracking, 40), ptype: clip(b.ptype, 60) };
+  if (d.name.length < 2) return post({ error: 'name' }, 400);
+  if (d.email && !MAILRE.test(d.email)) return post({ error: 'email' }, 400);
+  if (!d.email && d.phone.replace(/\D/g, '').length < 8) return post({ error: 'contact' }, 400);
+  if (type === 'help' && d.message.length < 5) return post({ error: 'message' }, 400);
+  if (type === 'partner' && d.company.length < 2) return post({ error: 'company' }, 400);
+  const key = new Request('https://rl.invalid/' + encodeURIComponent(request.headers.get('CF-Connecting-IP') || 'x'));
+  if (await caches.default.match(key)) return post({ error: 'slow_down' }, 429); // one submission per 20 s per visitor
+  await caches.default.put(key, new Response('1', { headers: { 'Cache-Control': 'max-age=20' } }));
+  try {
+    const r = await fetch(env.LEADS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...d, token: env.LEADS_TOKEN, source: 'website' }), redirect: 'follow' });
+    const o = await r.json();
+    return o && o.ok ? post({ ok: true }) : post({ error: 'upstream' }, 502);
+  } catch (e) { return post({ error: 'upstream' }, 502); }
+}
+
 async function legacy(awb, env) {
   if (!env.LEGACY_TRACK_URL) return null;
   try {
@@ -95,7 +123,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (request.method === 'OPTIONS' && pathname.startsWith('/api/')) return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': '*' } });
     if (pathname === '/api/health') {
-      const o = { ok: true, shipments_csv: !!env.SHIPMENTS_CSV, events_csv: !!env.EVENTS_CSV, legacy: !!env.LEGACY_TRACK_URL, coverage_csv: !!env.COVERAGE_CSV };
+      const o = { ok: true, shipments_csv: !!env.SHIPMENTS_CSV, events_csv: !!env.EVENTS_CSV, legacy: !!env.LEGACY_TRACK_URL, coverage_csv: !!env.COVERAGE_CSV, contact: !!(env.LEADS_URL && env.LEADS_TOKEN) };
       if (new URL(request.url).searchParams.get('deep')) { // ?deep=1 reports row counts and column names only, never the data
         const probe = async u => { if (!u) return { error: 'not set' }; try { const r = await load(u); return { rows: r.length, columns: Object.keys(r[0] || {}) }; } catch (e) { return { error: String(e.message || e) }; } };
         o.deep = { shipments: await probe(env.SHIPMENTS_CSV), events: await probe(env.EVENTS_CSV), coverage: await probe(env.COVERAGE_CSV) };
@@ -104,6 +132,7 @@ export default {
     }
     if (pathname === '/api/track' && request.method === 'GET') return track(request, env);
     if (pathname === '/api/coverage' && request.method === 'GET') return coverage(request, env);
+    if (pathname === '/api/contact' && request.method === 'POST') return contact(request, env);
     if (pathname.startsWith('/api/')) return json({ error: 'Not found' }, 404);
     const res = await env.ASSETS.fetch(request); // the website (public/)
     if (res.status === 404 && request.method === 'GET' && (request.headers.get('accept') || '').includes('text/html')) {
