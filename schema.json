@@ -176,7 +176,7 @@
     "Leads": {
       "spreadsheet": "Sparkl Leads (private)  (a separate Google Sheet created by apps-script/Code.gs setup())",
       "tab": "Leads",
-      "purpose": "Help and Become-a-Partner submissions from the website forms. Private: never publish.",
+      "purpose": "Help, Become-a-Partner and Apply-as-Executive submissions from the website forms. Private: never publish.",
       "published_as_csv": false,
       "contains_personal_data": true,
       "columns": {
@@ -188,7 +188,8 @@
           "type": "enum",
           "enum": [
             "help",
-            "partner"
+            "partner",
+            "executive"
           ]
         },
         "name": {
@@ -211,7 +212,8 @@
           "type": "text"
         },
         "city": {
-          "type": "text"
+          "type": "text",
+          "note": "Executive applications: the applicant's city / area"
         },
         "message": {
           "type": "text"
@@ -220,6 +222,18 @@
           "type": "text",
           "default": "new",
           "note": "Free to edit by staff, e.g. new / contacted / closed"
+        },
+        "vehicle": {
+          "type": "text",
+          "note": "Executive applications only"
+        },
+        "licence": {
+          "type": "text",
+          "note": "Executive applications only"
+        },
+        "experience": {
+          "type": "text",
+          "note": "Executive applications only"
         }
       }
     }
@@ -363,7 +377,7 @@
         }
       },
       "POST /api/contact": {
-        "note": "Used by the Help and Become-a-Partner forms. 200 {ok:true}; 400 invalid field; 429 slow down; 503 not configured; 502 upstream.",
+        "note": "Used by the Help, Become-a-Partner and Apply-as-Executive forms. Executive requires phone and city. 200 {ok:true}; 400 invalid field; 429 slow down; 503 not configured; 502 upstream.",
         "request_body": {
           "type": "object",
           "required": [
@@ -374,7 +388,8 @@
             "type": {
               "enum": [
                 "help",
-                "partner"
+                "partner",
+                "executive"
               ]
             },
             "name": {
@@ -413,6 +428,18 @@
             "el": {
               "type": "number",
               "description": "Milliseconds the form was open"
+            },
+            "vehicle": {
+              "type": "string",
+              "description": "Executive only"
+            },
+            "licence": {
+              "type": "string",
+              "description": "Executive only"
+            },
+            "experience": {
+              "type": "string",
+              "description": "Executive only"
             }
           }
         }
